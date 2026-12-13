@@ -6,8 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.delay
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val locationFlow = application.createLocationFlow()
@@ -16,11 +17,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val amigosList: LiveData<List<Amigo>> = _amigosList
 
     private var userName: String? = null
-    var userId: Int? = null // Público para que la Activity pueda consultarlo
+    var userId: Int? = null
 
     init {
         Log.d("MainViewModel", "MainViewModel created")
-        startPolling()
+        // Carga inicial única (ya sin polling)
+        getAmigosList()
     }
 
     fun setUserName(name: String) {
@@ -34,7 +36,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val amigo = response.body()
                     if (amigo != null) {
                         userId = amigo.id
-                        Log.d("MainViewModel", "ID de usuario obtenido: $userId")
+                        val token = FirebaseMessaging.getInstance().token.await()
+                        Log.d("MainViewModel", "Usuario: $userName, Id: $userId, Token: $token")
+
+                        // Enviamos el token al backend
+                        val tokenResponse = RetrofitClient.api.updateAmigoDeviceToken(
+                            amigo.id,
+                            DeviceTokenPayload(token)
+                        )
+                        if (tokenResponse.isSuccessful) {
+                            Log.d("MainViewModel", "Token actualizado en el servidor correctamente")
+                        } else {
+                            Log.e("MainViewModel", "Error HTTP al actualizar token: ${tokenResponse.code()}")
+                        }
                     } else {
                         Log.e("MainViewModel", "Respuesta vacía al buscar el amigo '$name'")
                     }
@@ -42,17 +56,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     Log.e("MainViewModel", "Error HTTP al buscar '$name': ${response.code()}")
                 }
             } catch (e: Exception) {
-                Log.e("MainViewModel", "Excepción al buscar '$name': ${e.message}")
-            }
-        }
-    }
-
-    private fun startPolling() {
-        viewModelScope.launch {
-            while (true) {
-                Log.d("Polling", "Timer disparado, pidiendo amigos...")
-                getAmigosList()
-                delay(5000)
+                Log.e("MainViewModel", "Excepción al inicializar usuario/token: ${e.message}")
             }
         }
     }
@@ -85,7 +89,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val location = result.location
                     Log.d("GPS", "Nueva ubicación: ${location.latitude}, ${location.longitude}")
 
-                    // Solo enviamos el PUT si ya tenemos el userId
                     userId?.let { idNoNulo ->
                         try {
                             val payload = LocationPayload(location.latitude, location.longitude)

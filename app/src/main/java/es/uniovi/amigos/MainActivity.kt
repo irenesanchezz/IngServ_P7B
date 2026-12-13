@@ -1,7 +1,10 @@
 package es.uniovi.amigos
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.util.Log
@@ -25,6 +28,15 @@ import org.osmdroid.views.overlay.Marker
 class MainActivity : AppCompatActivity() {
     private var map: MapView? = null
     private val viewModel: MainViewModel by viewModels()
+
+    private val updateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == "updateFromServer") {
+                Log.d("MainActivity", "¡Aviso de FCM recibido! Actualizando amigos...")
+                viewModel.getAmigosList()
+            }
+        }
+    }
 
     private val requestPermissionLauncher =
         registerForActivityResult(
@@ -95,7 +107,6 @@ class MainActivity : AppCompatActivity() {
 
         checkAndRequestLocationPermissions()
 
-        // Solo pedimos el nombre si el ViewModel aún no tiene el userId
         if (viewModel.userId == null) {
             askUserName()
         }
@@ -124,10 +135,15 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         map?.onResume()
+        Log.d("MainActivity", "Registrando el receptor de avisos...")
+        val filter = IntentFilter("updateFromServer")
+        registerReceiver(updateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onPause() {
         super.onPause()
         map?.onPause()
+        Log.d("MainActivity", "Desregistrando el receptor de avisos...")
+        unregisterReceiver(updateReceiver)
     }
 }

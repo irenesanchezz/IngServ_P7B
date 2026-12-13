@@ -20,6 +20,10 @@ data class LocationPayload(
     val longi: Double
 )
 
+data class DeviceTokenPayload(
+    val device: String
+)
+
 interface AmigosApiService {
     @GET("api/amigos")
     suspend fun getAmigos(): Response<List<Amigo>>
@@ -33,6 +37,12 @@ interface AmigosApiService {
     @GET("api/amigo/byName/{name}")
     suspend fun getAmigoByName(
         @Path("name") name: String
+    ): Response<Amigo>
+
+    @PUT("api/amigo/{id}")
+    suspend fun updateAmigoDeviceToken(
+        @Path("id") amigoId: Int,
+        @Body payload: DeviceTokenPayload
     ): Response<Amigo>
 }
 
